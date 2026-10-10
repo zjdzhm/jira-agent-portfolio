@@ -1,0 +1,134 @@
+{% extends "admin/base.html" %}
+{% block title %}通知配置 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-bell"></i> 通知配置</h4>
+</div>
+
+<div class="alert alert-info small" role="alert">
+  <strong>💡 说明：</strong>「事项更新」事件会按变更类型拆分为状态变更和评论编辑两个子开关。
+  例如，修改事项描述中的评论时触发 <code>jira:issue_updated_comment</code>，
+  变更事项状态时触发 <code>jira:issue_updated_status</code>。
+  评论新增单独由 <code>jira:comment_created</code> 控制。
+  开关即改即生效，无需重启服务。
+</div>
+
+<div class="card mb-4">
+  <div class="card-header"><strong>全局默认</strong></div>
+  <div class="card-body">
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead>
+          <tr>
+            <th style="width: 60px;">启用</th>
+            <th>事件</th>
+            <th>说明</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for evt, label in all_events %}
+          <tr>
+            <td>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" value="{{ evt }}"
+                  id="g_{{ loop.index }}" {% if global_current.get(evt) == 'true' %}checked{% endif %}
+                  onchange="toggle('config:notification_events', '{{ evt }}', this.checked)">
+                <label class="form-check-label" for="g_{{ loop.index }}"></label>
+              </div>
+            </td>
+            <td><code>{{ evt }}</code></td>
+            <td>{{ label }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if sites %}
+<div class="card mb-4">
+  <div class="card-header">
+    <div class="d-flex justify-content-between align-items-center">
+      <strong>按站点覆盖</strong>
+      <input type="text" class="form-control form-control-sm" style="width: 250px;" placeholder="🔍 搜索站点名称..."
+        id="siteSearch" oninput="filterSites()">
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="text-muted small mb-2" id="siteCount">共 {{ sites|length }} 个站点</div>
+    <div class="table-responsive">
+      <table class="table table-hover" id="siteTable">
+        <thead>
+          <tr>
+            <th style="width: 50px;">覆盖</th>
+            <th>站点</th>
+            {% for evt, label in all_events %}
+            <th class="text-center" title="{{ label }}"><code>{{ evt.split(':')[1] }}</code></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for site in sites %}
+          {% set sid = site.id %}
+          {% set sc = site_configs.get(sid, {}) %}
+          {% set has_over = sc.get('_override') == 'true' %}
+          <tr data-name="{{ site.name | lower }}">
+            <td class="text-center">
+              <div class="form-check form-switch d-inline-block">
+                <input class="form-check-input" type="checkbox" id="ov_{{ sid }}"
+                  {% if has_over %}checked{% endif %}
+                  onchange="toggleSite('{{ sid }}', this.checked)">
+                <label class="form-check-label" for="ov_{{ sid }}"></label>
+              </div>
+            </td>
+            <td>{{ site.name }}</td>
+            {% for evt, label in all_events %}
+            <td class="text-center">
+              <div class="form-check form-switch d-inline-block">
+                <input class="form-check-input site-toggle" type="checkbox" data-site="{{ sid }}" value="{{ evt }}"
+                  id="s_{{ sid }}_{{ loop.index }}"
+                  {% if sc.get(evt) == 'true' %}checked{% endif %}
+                  {% if not has_over %}disabled{% endif %}
+                  onchange="toggle('site:{{ sid }}:notification_events', '{{ evt }}', this.checked)">
+                <label class="form-check-label" for="s_{{ sid }}_{{ loop.index }}"></label>
+              </div>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="text-muted small">勾选「覆盖」启用站点独立配置，开关即改即生效</div>
+  </div>
+</div>
+<script>
+function toggle(key, event, checked) {
+  fetch('{{ url_for("admin_ui.notification_toggle") }}', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({key, event, enabled: checked})
+  });
+}
+function toggleSite(siteId, enable) {
+  fetch('{{ url_for("admin_ui.notification_override") }}', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({site_id: siteId, enable})
+  }).then(() => location.reload());
+}
+function filterSites() {
+  const q = document.getElementById('siteSearch').value.toLowerCase();
+  const rows = document.querySelectorAll('#siteTable tbody tr');
+  let visible = 0;
+  rows.forEach(r => {
+    const match = r.dataset.name.includes(q);
+    r.style.display = match ? '' : 'none';
+    if (match) visible++;
+  });
+  document.getElementById('siteCount').textContent = '共 ' + rows.length + ' 个站点，显示 ' + visible + ' 个';
+}
+</script>
+{% endif %}
+{% endblock %}

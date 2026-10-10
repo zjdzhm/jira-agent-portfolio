@@ -1,0 +1,37 @@
+# 复用现有线上模型；配合 docs/historical_search_integration.md 中的部署步骤使用。
+# 密钥从线上 Secret 读取后传给 Helm，不写入此文件。
+historicalSearch:
+  enabled: true
+  replicas: 1
+  knowledgeReset:
+    enabled: true
+    weekday: 6
+    hour: 3
+    minute: 0
+    timezone: "Asia/Shanghai"
+    retrySeconds: 600
+    graceSeconds: 3600
+  modelApiKey: ""  # 复用 agent.llmApiKey
+  modelBaseUrl: "https://llm-api.sailyond.com/v1"
+  modelName: "deepseek-v4-flash"
+  judgeModelName: "deepseek-v4-flash"
+  memoryModelName: "deepseek-v4-flash"
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: "csi-rbd-sc"
+
+agent:
+  llmApiUrl: "https://llm-api.sailyond.com/v1/chat/completions"
+  llmModel: "deepseek-v4-flash"
+  historicalSearchUrl: ""  # 由 Chart 生成集群内 Service 地址
+  historicalSearchCsvThreshold: 20
+
+# 保留已核对的线上手动配置，防止 Helm 升级回退。
+jira:
+  attachmentMaxMb: 10
+  attachmentTimeout: 300
+nextcloud:
+  url: "https://nextcloud.sailyond.com"
+  timeout: 30
+  verifySsl: true

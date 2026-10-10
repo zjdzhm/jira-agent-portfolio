@@ -1,0 +1,81 @@
+# ── feishu-worker 部署（事件消费者 + 报告调度器）──
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "jira-agent.feishuWorker.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: feishu-worker
+spec:
+  replicas: {{ .Values.feishuWorker.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "jira-agent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: feishu-worker
+  template:
+    metadata:
+      labels:
+        {{- include "jira-agent.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: feishu-worker
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.feishuWorker.terminationGracePeriodSeconds }}
+      {{- include "jira-agent.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: feishu-worker
+          image: "{{ include "jira-agent.imageRegistry" . }}{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: {{ toJson .Values.feishuWorker.command }}
+          ports:
+            - containerPort: {{ .Values.feishuWorker.port }}
+              name: http
+              protocol: TCP
+          env:
+            {{- include "jira-agent.feishuWorkerEnv" . | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["kill", "-SIGTERM", "1"]
+          resources:
+            {{- toYaml .Values.feishuWorker.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.feishuWorker.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ .Values.feishuWorker.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+---
+# ── feishu-worker Service ──
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "jira-agent.feishuWorker.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: feishu-worker
+  annotations:
+    {{- toYaml .Values.service.annotations | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "jira-agent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: feishu-worker
+  ports:
+    - port: {{ .Values.feishuWorker.port }}
+      targetPort: {{ .Values.feishuWorker.port }}
+      name: http
+      protocol: TCP

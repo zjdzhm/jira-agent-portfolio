@@ -1,0 +1,11 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["src/services/*", "src/scripts/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

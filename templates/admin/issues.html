@@ -1,0 +1,120 @@
+{% extends "admin/base.html" %}
+{% block title %}问题列表 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-list-task"></i> Jira 问题列表</h4>
+  <span class="text-muted small">实时查询 Jira API</span>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <form class="row g-2" method="get">
+      <div class="col-md-3">
+        <input name="project" class="form-control" placeholder="项目 Key"
+               value="{{ project }}" list="project-list">
+        <datalist id="project-list">
+          <option value="SMTAOITS">
+          <option value="PROJ">
+        </datalist>
+      </div>
+      <div class="col-md-6">
+        <input name="jql" class="form-control font-monospace" placeholder="或输入 JQL 查询..."
+               value="{{ jql }}">
+      </div>
+      <div class="col-md-1">
+        <input name="limit" class="form-control" placeholder="数量" value="{{ limit or 50 }}">
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-primary w-100"><i class="bi bi-search"></i> 查询</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if error %}
+<div class="alert alert-danger">{{ error }}</div>
+{% endif %}
+
+{% if issues %}
+<div class="d-flex justify-content-between mb-2">
+  <span class="text-muted">共 {{ total }} 条，显示前 {{ issues|length }} 条</span>
+  <a href="?project={{ project }}&limit=200" class="btn btn-sm btn-outline-secondary">显示更多</a>
+</div>
+
+<div class="card">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-hover mb-0">
+        <thead>
+          <tr>
+            <th>Key</th>
+            <th>类型</th>
+            <th>状态</th>
+            <th>城市-客户</th>
+            <th>概要</th>
+            <th>经办人</th>
+            <th>优先级</th>
+            <th>更新于</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for issue in issues %}
+          {% set f = issue.get('fields', {}) %}
+          {% set key = issue.get('key', '') %}
+          {% set site_val = f.get('customfield_10402', '') %}
+          {% if site_val is mapping %}
+            {% set site_val = site_val.get('value', '') %}
+          {% endif %}
+          {% set test_site_val = f.get('customfield_10703', '') %}
+          {% if test_site_val is mapping %}
+            {% set site_addr = test_site_val.get('value', '') %}
+            {% set site_child = test_site_val.get('child', {}) %}
+            {% set site_factory = site_child.get('value', '') if site_child else '' %}
+            {% set test_site_val = site_addr + ' - ' + site_factory if site_addr and site_factory else (site_addr or site_factory) %}
+          {% endif %}
+          {% set issuetype = f.get('issuetype', {}) %}
+          {% set type_name = issuetype.get('name', '') %}
+          {% set type_icon = issuetype.get('iconUrl', '') %}
+          {% set type_colors = {
+            '问题报告': 'danger', '故障报告': 'danger', 'Bug': 'danger',
+            '需求': 'primary', 'Story': 'success', 'New Feature': 'success',
+            '模型优化': 'success', '优化': 'success',
+            'Task': 'secondary', '任务': 'secondary',
+            '改进': 'warning', '子任务': 'warning',
+          } %}
+          {% set type_color = type_colors.get(type_name, 'info') %}
+          <tr>
+            <td><a href="https://jira.sailyond.com/browse/{{ key }}" target="_blank"><code>{{ key }}</code></a></td>
+            <td><span class="badge bg-{{ type_color }}">{{ type_name }}</span></td>
+            <td><span class="badge bg-secondary">{{ f.get('status', {}).get('name', '') }}</span></td>
+            <td>
+              {% if site_val %}<span class="badge bg-info">{{ site_val }}</span>{% endif %}
+              {% if test_site_val %}<span class="badge bg-info">{{ test_site_val }}</span>{% endif %}
+              {% if not site_val and not test_site_val %}-{% endif %}
+            </td>
+            <td style="max-width:350px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+              {{ f.get('summary', '') }}
+            </td>
+            <td>{{ f.get('assignee', {}).get('displayName', '-') if f.get('assignee') else '-' }}</td>
+            <td>
+              {% set p = f.get('priority', {}).get('name', '') %}
+              {% if p == 'Highest' %}<span class="text-danger">🔥 {{ p }}</span>
+              {% elif p == 'High' %}<span class="text-warning">⚠️ {{ p }}</span>
+              {% elif p == 'Medium' %}<span class="text-info">📌 {{ p }}</span>
+              {% else %}{{ p }}{% endif %}
+            </td>
+            <td class="small text-muted">{{ f.get('_updated_display', '') }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% elif not error %}
+<div class="text-center py-5 text-muted">
+  <i class="bi bi-list-task fs-1 d-block mb-2"></i>
+  <p>输入项目 Key 或 JQL 开始查询</p>
+</div>
+{% endif %}
+{% endblock %}

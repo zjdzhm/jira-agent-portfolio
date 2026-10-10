@@ -1,0 +1,362 @@
+{% extends "admin/base.html" %}
+{% block title %}城市-客户绑定 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-link-45deg"></i> 城市-客户绑定</h4>
+  <div>
+    <span class="text-muted small me-2">
+      共 {{ total }} 个城市-客户 | 已绑定 <span id="boundCount">{{ bound_count }}</span> 个
+    </span>
+    <form method="post" action="{{ url_for('admin_ui.sync_site_cache') }}" style="display:inline" class="me-2">
+      <button class="btn btn-success btn-sm"><i class="bi bi-arrow-repeat"></i> 刷新城市-客户</button>
+    </form>
+    <form method="post" action="{{ url_for('admin_ui.sync_groups_cache') }}" style="display:inline" class="me-2">
+      <button class="btn btn-info btn-sm"><i class="bi bi-arrow-repeat"></i> 刷新群列表</button>
+    </form>
+    <button id="autoBindBtn" class="btn btn-danger btn-sm"><i class="bi bi-lightning"></i> 自动绑定</button>
+    <a href="{{ url_for('admin_ui.oauth_authorize') }}" class="btn btn-warning btn-sm">
+      <i class="bi bi-person-check"></i> OAuth 导入
+    </a>
+    <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#manualModal">
+      <i class="bi bi-plus-lg"></i> 手动添加
+    </button>
+  </div>
+</div>
+
+{% if total > 0 %}
+<div class="card">
+  <div class="card-body p-0">
+    <div class="table-responsive" style="max-height:70vh;overflow-y:auto">
+      <table class="table table-hover mb-0" id="siteTable">
+        <thead class="sticky-top bg-dark">
+          <tr>
+            <th colspan="4" class="p-1">
+              <input type="search" id="filterInput" class="form-control form-control-sm"
+                     placeholder="&#x1F50D; 输入城市-客户关键词筛选…" style="background:#333;color:#ddd;border-color:#555">
+            </th>
+          </tr>
+          <tr>
+            <th style="width:38%;cursor:pointer" onclick="sortTable(0)" title="点击排序">
+              <i class="bi bi-arrow-up-down"></i> 城市-客户
+            </th>
+            <th style="width:10%;cursor:pointer" onclick="sortTable(1)" title="点击排序">
+              <i class="bi bi-arrow-up-down"></i> 状态
+            </th>
+            <th style="width:37%">飞书群 Chat ID</th>
+            <th style="width:15%">操作</th>
+          </tr>
+        </thead>
+        <tbody id="candidatesBody"></tbody>
+      </table>
+    </div>
+  </div>
+  <datalist id="groupList">
+    {% for g in groups %}
+    <option value="{{ g.chat_id }}">{{ g.name }}</option>
+    {% endfor %}
+  </datalist>
+  <nav class="mt-2 d-flex justify-content-center" id="paginationNav"></nav>
+</div>
+{% else %}
+<div class="text-center py-5 text-muted">
+  <i class="bi bi-database fs-1 d-block mb-2"></i>
+  <p>暂无缓存的城市-客户数据</p>
+  <p class="small">
+    运行同步命令导入：<br>
+    <code>docker compose run --rm feishu-bot python sync_sites.py --project SMTAOITS</code>
+  </p>
+</div>
+{% endif %}
+
+<!-- 手动添加对话框 -->
+<div class="modal fade" id="manualModal">
+  <div class="modal-dialog">
+    <form method="post" action="{{ url_for('admin_ui.create_site') }}">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">手动添加站点</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">城市-客户名称</label>
+            <input name="name" class="form-control" placeholder="G广东省深圳市 - P鹏炬" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Jira 字段值（用于匹配）</label>
+            <input name="jira_field_value" class="form-control" placeholder="G广东省深圳市 - P鹏炬" required>
+            <small class="text-muted">必须与 Jira 中「测试现场」字段的值一致</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">绑定飞书群</label>
+            <div class="d-flex gap-1 mb-1">
+              <input name="feishu_chat_id" class="form-control" placeholder="搜索群名称..."
+                     list="groupListManual" autocomplete="off" required id="chatInputManual">
+              <button type="button" class="btn btn-outline-info" style="white-space:nowrap"
+                      onclick="setFilter('chatInputManual', '客户')">客户</button>
+            </div>
+            <datalist id="groupListManual">
+              {% for g in groups %}
+              <option value="{{ g.chat_id }}">{{ g.name }}</option>
+              {% endfor %}
+            </datalist>
+            <small class="text-muted">输入关键词搜索，或点击「客户」快速过滤</small>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">项目 Key（逗号分隔）</label>
+            <input name="jira_project_keys" class="form-control" value="SMTAOITS">
+          </div>
+          <input type="hidden" name="id" value="">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button type="submit" class="btn btn-primary">添加</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── 数据 ──
+const ALL_DATA = {{ all_candidates_json | safe }};
+const GROUP_NAMES = {{ group_names | tojson | safe }};
+const PAGE_SIZE = 25;
+let currentPage = 1;
+let currentSort = { col: 1, asc: false };
+let filterText = '';
+
+// ── 工具 ──
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function siteId(name) {
+  return name.replace(/ /g,'_').replace(/-/g,'_').replace(/\//g,'_');
+}
+
+const BIND_URL = '{{ url_for('admin_ui.bind_site') }}';
+const DELETE_TPL = '{{ url_for('admin_ui.delete_site', site_id='__SITEID__') }}';
+const AUTO_BIND_URL = '{{ url_for('admin_ui.auto_bind') }}';
+
+// ── 获取过滤+排序后的数据 ──
+function getProcessed() {
+  let data = ALL_DATA;
+  if (filterText) {
+    const q = filterText.toLowerCase();
+    data = data.filter(d => (d.full_name || '').toLowerCase().includes(q));
+  }
+  if (currentSort.col >= 0) {
+    const col = currentSort.col;
+    data = data.slice().sort((a, b) => {
+      let va, vb;
+      if (col === 0) va = a.full_name || '', vb = b.full_name || '';
+      else if (col === 1) va = a.bound ? '已绑定' : '未绑定', vb = b.bound ? '已绑定' : '未绑定';
+      else va = '', vb = '';
+      return currentSort.asc ? va.localeCompare(vb, 'zh-CN') : vb.localeCompare(va, 'zh-CN');
+    });
+  }
+  return data;
+}
+
+// ── 渲染页面 ──
+function render() {
+  const data = getProcessed();
+  const totalFiltered = data.length;
+  const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const pageData = data.slice(start, start + PAGE_SIZE);
+
+  const tbody = document.getElementById('candidatesBody');
+  tbody.innerHTML = pageData.map(d => {
+    const bound = d.bound;
+    const sId = siteId(d.full_name);
+    const customerRaw = d.full_name.includes(' - ') ? d.full_name.split(' - ').pop() : d.full_name;
+    const customer = customerRaw && customerRaw[0] && /[a-zA-Z]/.test(customerRaw[0]) ? customerRaw.slice(1) : customerRaw;
+
+    let actionsHtml, opsHtml;
+    if (bound) {
+      const chats = (d.bound_chats || []).map(ch =>
+        escHtml(ch.name) + ' <code class="small">' + escHtml(ch.id) + '</code>'
+      ).join(', ');
+      actionsHtml = chats;
+      const delUrl = DELETE_TPL.replace('__SITEID__', sId);
+      opsHtml = '<form method="post" action="' + delUrl + '" ' +
+        'onsubmit="return confirm(\'解绑 ' + escHtml(d.full_name) + '？\')" style="display:inline">' +
+        '<button class="btn btn-sm btn-outline-danger">解绑</button></form>';
+    } else {
+      const suggestId = d.suggested_chat_id || '';
+      const hint = suggestId && GROUP_NAMES[suggestId]
+        ? '<div class="small text-success auto-match-hint"><i class="bi bi-check-circle"></i> 自动匹配：' + escHtml(GROUP_NAMES[suggestId]) + '</div>'
+        : '';
+      actionsHtml = '<form method="post" action="' + BIND_URL + '" class="row g-1 bind-form">' +
+        '<input type="hidden" name="full_name" value="' + escHtml(d.full_name) + '">' +
+        '<div class="col-8">' +
+          '<div class="d-flex gap-1 mb-1">' +
+            '<input name="chat_id" class="form-control form-control-sm chat-input" placeholder="搜索群名称..." list="groupList" autocomplete="off" required' +
+            (suggestId ? ' value="' + escHtml(suggestId) + '"' : '') + '>' +
+            '<button type="button" class="btn btn-sm btn-outline-info" style="white-space:nowrap" onclick="setFilter(this)">' + escHtml(customer) + '</button>' +
+          '</div>' +
+          hint +
+        '</div>' +
+        '<div class="col-4"><button type="submit" class="btn btn-sm btn-success w-100">绑定</button></div>' +
+      '</form>';
+      opsHtml = '';
+    }
+
+    return '<tr class="' + (bound ? 'table-success' : '') + '">' +
+      '<td><code>' + escHtml(d.full_name) + '</code></td>' +
+      '<td class="bind-badge">' +
+        (bound ? '<span class="badge bg-success">已绑定</span>' : '<span class="badge bg-secondary">未绑定</span>') +
+      '</td>' +
+      '<td class="bind-actions">' + actionsHtml + '</td>' +
+      '<td>' + opsHtml + '</td>' +
+    '</tr>';
+  }).join('');
+
+  // 分页导航
+  const nav = document.getElementById('paginationNav');
+  const boundCount = ALL_DATA.filter(d => d.bound).length;
+  document.getElementById('boundCount').textContent = boundCount;
+
+  if (totalPages <= 1) { nav.innerHTML = ''; return; }
+  let html = '<ul class="pagination pagination-sm">';
+  html += '<li class="page-item' + (currentPage <= 1 ? ' disabled' : '') + '">' +
+    '<a class="page-link" href="#" data-page="' + (currentPage - 1) + '">&laquo;</a></li>';
+  for (let p = Math.max(1, currentPage - 2); p <= Math.min(totalPages, currentPage + 2); p++) {
+    html += '<li class="page-item' + (p === currentPage ? ' active' : '') + '">' +
+      '<a class="page-link" href="#" data-page="' + p + '">' + p + '</a></li>';
+  }
+  html += '<li class="page-item' + (currentPage >= totalPages ? ' disabled' : '') + '">' +
+    '<a class="page-link" href="#" data-page="' + (currentPage + 1) + '">&raquo;</a></li>';
+  html += '</ul>';
+  nav.innerHTML = html;
+}
+
+// ── 事件绑定 ──
+document.addEventListener('DOMContentLoaded', function() {
+  render();
+  // 更新表头排序图标
+  document.querySelectorAll('#siteTable thead th .bi').forEach((el, i) => {
+    el.className = i === currentSort.col
+      ? (currentSort.asc ? 'bi bi-sort-up' : 'bi bi-sort-down')
+      : 'bi bi-arrow-up-down';
+  });
+
+  // 筛选输入
+  const filterInput = document.getElementById('filterInput');
+  if (filterInput) {
+    filterInput.addEventListener('input', function() {
+      filterText = this.value;
+      currentPage = 1;
+      render();
+    });
+  }
+
+  // 分页点击
+  document.getElementById('paginationNav').addEventListener('click', function(e) {
+    const a = e.target.closest('a[data-page]');
+    if (!a) return;
+    e.preventDefault();
+    const p = parseInt(a.dataset.page);
+    if (p >= 1) { currentPage = p; render(); }
+  });
+
+  // 自动绑定
+  const autoBtn = document.getElementById('autoBindBtn');
+  if (autoBtn) {
+    autoBtn.addEventListener('click', async function() {
+      // 统计可自动绑定的数量
+      const candidates = ALL_DATA.filter(d => !d.bound && d.suggested_chat_id);
+      if (candidates.length === 0) {
+        alert('当前没有可自动绑定的记录。');
+        return;
+      }
+      if (!confirm('将自动绑定 ' + candidates.length + ' 个城市-客户到飞书群，确定吗？')) return;
+      this.disabled = true;
+      this.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 绑定中…';
+      try {
+        const resp = await fetch(AUTO_BIND_URL, { method: 'POST' });
+        const result = await resp.json();
+        if (result.ok) {
+          alert('自动绑定完成，成功绑定 ' + result.bound + ' 个' +
+            (result.errors && result.errors.length ? '\n跳过 ' + result.errors.length + ' 个（' + result.errors.join('; ') + '）' : ''));
+          // 重新加载数据
+          window.location.reload();
+        } else {
+          alert('自动绑定失败: ' + (result.error || '未知错误'));
+        }
+      } catch (err) {
+        alert('自动绑定出错: ' + err.message);
+      } finally {
+        this.disabled = false;
+        this.innerHTML = '<i class="bi bi-lightning"></i> 自动绑定';
+      }
+    });
+  }
+
+  // 绑定表单提交
+  document.addEventListener('submit', async function(e) {
+    const form = e.target.closest('.bind-form');
+    if (!form) return;
+    e.preventDefault();
+    const btn = form.querySelector('button[type="submit"]');
+    const row = form.closest('tr');
+    const fullName = form.querySelector('input[name="full_name"]').value;
+    const chatId = form.querySelector('input[name="chat_id"]').value;
+    if (!btn) return;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+    try {
+      const resp = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams(new FormData(form))
+      });
+      if (!resp.ok) throw new Error('绑定失败');
+      // 更新本地数据
+      const item = ALL_DATA.find(d => d.full_name === fullName);
+      if (item) {
+        item.bound = true;
+        item.bound_chats = [{ id: chatId, name: GROUP_NAMES[chatId] || chatId }];
+      }
+      render();
+    } catch (err) {
+      alert('绑定失败: ' + err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '绑定';
+    }
+  });
+});
+
+// ── 排序（全局，对所有数据生效） ──
+function sortTable(col) {
+  if (currentSort.col === col) currentSort.asc = !currentSort.asc;
+  else { currentSort.col = col; currentSort.asc = true; }
+  currentPage = 1;
+  render();
+  // 更新表头图标
+  document.querySelectorAll('#siteTable thead th .bi').forEach((el, i) => {
+    el.className = i === col
+      ? (currentSort.asc ? 'bi bi-sort-up' : 'bi bi-sort-down')
+      : 'bi bi-arrow-up-down';
+  });
+}
+
+// ── setFilter（由手动添加/快速过滤按钮调用） ──
+function setFilter(btn) {
+  const input = btn.closest('.col-8')?.querySelector('.chat-input') ||
+                btn.closest('.d-flex')?.querySelector('.chat-input');
+  if (input) {
+    input.value = btn.textContent.trim();
+    input.focus();
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,79 @@
+# ── jira-api 部署（管理 API + Web UI）──
+# 提供站点/报告管理 API、管理后台页面、健康检查。
+# 与 jira-webhook 分离，升级 webhook 时管理界面不受影响。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "jira-agent.jiraApi.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-api
+spec:
+  replicas: {{ .Values.jiraApi.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.jiraApi.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ .Values.jiraApi.rollingUpdate.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "jira-agent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: jira-api
+  template:
+    metadata:
+      labels:
+        {{- include "jira-agent.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: jira-api
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.jiraApi.terminationGracePeriodSeconds }}
+      {{- include "jira-agent.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: jira-api
+          image: "{{ include "jira-agent.imageRegistry" . }}{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: {{ toJson .Values.jiraApi.command }}
+          ports:
+            - containerPort: {{ .Values.jiraApi.port }}
+              name: http
+              protocol: TCP
+          env:
+            {{- include "jira-agent.jiraApiEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.jiraApi.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.jiraApi.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.jiraApi.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+---
+# ── jira-api Service ──
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "jira-agent.jiraApi.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-api
+  annotations:
+    {{- toYaml .Values.service.annotations | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "jira-agent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-api
+  ports:
+    - port: {{ .Values.jiraApi.port }}
+      targetPort: {{ .Values.jiraApi.port }}
+      name: http
+      protocol: TCP

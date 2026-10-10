@@ -1,0 +1,85 @@
+{% extends "admin/base.html" %}
+{% block title %}仪表盘 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-speedometer2"></i> 仪表盘</h4>
+  <span class="text-muted small">Jira Agent v1.0.0</span>
+</div>
+
+<div class="row g-4">
+  <div class="col-md-3">
+    <div class="card stat-card">
+      <div class="card-body">
+        <h5 class="card-title text-muted">站点</h5>
+        <p class="display-6">{{ site_count }}</p>
+        <small class="text-muted">已配置的现场</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card stat-card">
+      <div class="card-body">
+        <h5 class="card-title text-muted">报告</h5>
+        <p class="display-6">{{ report_count }}</p>
+        <small class="text-muted">定时报告模板</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card stat-card">
+      <div class="card-body">
+        <h5 class="card-title text-muted">用户影射</h5>
+        <p class="display-6">{{ user_count }}</p>
+        <small class="text-muted">已缓存的用户</small>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card stat-card redis {% if redis_ok %}ok{% endif %}">
+      <div class="card-body">
+        <h5 class="card-title text-muted">Redis</h5>
+        <p class="display-6">
+          {% if redis_ok %}
+          <span class="text-success"><i class="bi bi-check-circle"></i></span>
+          {% else %}
+          <span class="text-danger"><i class="bi bi-x-circle"></i></span>
+          {% endif %}
+        </p>
+        <small class="text-muted">{{ '已连接' if redis_ok else '未连接' }}</small>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mt-4">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <h5 class="mb-0"><i class="bi bi-lightning"></i> 快速操作</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <a href="{{ url_for('admin_ui.sites') }}" class="btn btn-outline-primary w-100 py-3">
+              <i class="bi bi-geo-alt fs-4 d-block mb-1"></i>
+              管理站点
+            </a>
+          </div>
+          <div class="col-md-4">
+            <a href="{{ url_for('admin_ui.reports') }}" class="btn btn-outline-primary w-100 py-3">
+              <i class="bi bi-file-text fs-4 d-block mb-1"></i>
+              管理报告
+            </a>
+          </div>
+          <div class="col-md-4">
+            <a href="{{ url_for('admin_ui.users') }}" class="btn btn-outline-primary w-100 py-3">
+              <i class="bi bi-people fs-4 d-block mb-1"></i>
+              查看用户
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

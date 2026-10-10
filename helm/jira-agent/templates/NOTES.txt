@@ -1,0 +1,41 @@
+🎉 Jira Agent 部署成功！
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+📋 部署组件
+
+  feishu-ws (WS 长连接生产者): {{ include "jira-agent.feishuWs.fullname" . }}
+    - 副本数: {{ .Values.feishuWs.replicas }}
+    - 命令: {{ .Values.feishuWs.command | join " " }}
+
+  feishu-worker (事件消费者 + 报告调度器): {{ include "jira-agent.feishuWorker.fullname" . }}
+    - 副本数: {{ .Values.feishuWorker.replicas }}
+    - 命令: {{ .Values.feishuWorker.command | join " " }}
+
+  jira-webhook (HTTP Webhook 生产者): {{ include "jira-agent.jiraWebhook.fullname" . }}
+    - 副本数: {{ .Values.jiraWebhook.replicas }}
+    - 命令: {{ .Values.jiraWebhook.command | join " " }}
+
+  jira-api (管理 API + Web UI): {{ include "jira-agent.jiraApi.fullname" . }}
+    - 副本数: {{ .Values.jiraApi.replicas }}
+    - 命令: {{ .Values.jiraApi.command | join " " }}
+
+  jira-worker (Jira 事件消费者): {{ include "jira-agent.jiraWorker.fullname" . }}
+    - 副本数: {{ .Values.jiraWorker.replicas }}
+    - 命令: {{ .Values.jiraWorker.command | join " " }}
+
+{{- if .Values.redis.enabled }}
+  镜像: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+
+  Redis (AOF 持久化): {{ include "jira-agent.redis.fullname" . }}
+{{- else }}
+  Redis (外部): {{ .Values.redis.externalUrl }}
+{{- end }}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🔗 访问入口
+
+  Web 管理后台: https://{{ (first .Values.ingress.hosts).host }}/admin/
+  REST API:      https://{{ (first .Values.ingress.hosts).host }}/admin/api/
+  Jira Webhook:  https://{{ (first .Values.ingress.hosts).host }}/webhook

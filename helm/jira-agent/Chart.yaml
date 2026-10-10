@@ -1,0 +1,17 @@
+apiVersion: v2
+name: jira-agent
+description: 飞书-Jira 消息互通机器人 - WS 长连接 + HTTP Webhook + 报告调度器
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - feishu
+  - jira
+  - bot
+  - notification
+home: https://github.com/your-org/jira-agent
+sources:
+  - https://github.com/your-org/jira-agent
+maintainers:
+  - name: Jira Agent Team
+    email: team@company.com

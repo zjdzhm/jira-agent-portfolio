@@ -1,0 +1,11 @@
+# Patterns to ignore when building Helm packages
+.helmignore
+.git
+.gitignore
+*.md
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.DS_Store

@@ -1,0 +1,157 @@
+{% extends "admin/base.html" %}
+{% block title %}创建群测试 · Jira Agent{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-plus-circle"></i> 创建/解散飞书群测试</h4>
+  <a href="{{ url_for('admin_ui.index') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left"></i> 返回仪表盘
+  </a>
+</div>
+
+{% if result %}
+<div class="alert alert-success">
+  <i class="bi bi-check-circle"></i> {{ result }}
+</div>
+{% endif %}
+
+{% if error %}
+<div class="alert alert-danger">
+  <i class="bi bi-exclamation-triangle"></i> {{ error }}
+</div>
+{% endif %}
+
+<div class="row">
+  <div class="col-md-6">
+    <div class="card mb-4">
+      <div class="card-header">
+        <i class="bi bi-plus-circle text-success"></i> 创建群聊
+      </div>
+      <div class="card-body">
+        <form method="POST">
+          <input type="hidden" name="action" value="create">
+          <div class="mb-3">
+            <label for="name" class="form-label">群名称 <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="name" name="name"
+                   placeholder="例如：JIRA 告警通知 · 北京现场" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="description" class="form-label">群描述</label>
+            <input type="text" class="form-control" id="description" name="description"
+                   placeholder="（可选）群聊说明">
+          </div>
+
+          <div class="mb-3">
+            <label for="owner_id" class="form-label">群主 open_id（可选）</label>
+            <input type="text" class="form-control" id="owner_id" name="owner_id"
+                   placeholder="ou_xxxxxxxxx，留空则机器人自动成为群管理员">
+            <div class="form-text">指定群主后自动将其加入成员列表</div>
+          </div>
+
+          <div class="mb-3">
+            <label for="user_ids" class="form-label">用户 open_id 列表 <span class="text-danger">*</span></label>
+            <textarea class="form-control" id="user_ids" name="user_ids" rows="4"
+                      placeholder="ou_xxxxxxxxx, ou_yyyyyyyyy&#10;或每行一个，用逗号或换行分隔" required></textarea>
+            <div class="form-text">可在「用户映射」页面查看到用户的 open_id</div>
+          </div>
+
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-send"></i> 创建群聊
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card mb-4">
+      <div class="card-header">
+        <i class="bi bi-people"></i> 管理群成员
+      </div>
+      <div class="card-body">
+        <form method="POST">
+          <input type="hidden" name="action" value="add_members">
+          <div class="mb-3">
+            <label for="chat_id_members" class="form-label">群 chat_id <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="chat_id_members" name="chat_id"
+                   value="{{ last_chat_id or '' }}"
+                   placeholder="oc_d67954e943c5f19f0595b94de745cbc8" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="user_ids_members" class="form-label">用户 open_id 列表 <span class="text-danger">*</span></label>
+            <textarea class="form-control" id="user_ids_members" name="user_ids" rows="3"
+                      placeholder="ou_xxxxxxxxx, ou_yyyyyyyyy&#10;或每行一个，用逗号或换行分隔" required></textarea>
+            <div class="form-text">可在「用户映射」页面查看到用户的 open_id</div>
+          </div>
+
+          <button type="submit" class="btn btn-success">
+            <i class="bi bi-person-plus"></i> 添加成员
+          </button>
+        </form>
+
+        <hr class="my-3">
+
+        <form method="POST" onsubmit="return confirm('确定要从群中移除这些成员吗？')">
+          <input type="hidden" name="action" value="remove_members">
+          <div class="mb-3">
+            <label for="chat_id_remove" class="form-label">群 chat_id <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="chat_id_remove" name="chat_id"
+                   value="{{ last_chat_id or '' }}"
+                   placeholder="oc_d67954e943c5f19f0595b94de745cbc8" required>
+          </div>
+
+          <div class="mb-3">
+            <label for="user_ids_remove" class="form-label">用户 open_id 列表 <span class="text-danger">*</span></label>
+            <textarea class="form-control" id="user_ids_remove" name="user_ids" rows="3"
+                      placeholder="ou_xxxxxxxxx, ou_yyyyyyyyy&#10;或每行一个，用逗号或换行分隔" required></textarea>
+            <div class="form-text">可在「用户映射」页面查看到用户的 open_id</div>
+          </div>
+
+          <button type="submit" class="btn btn-warning">
+            <i class="bi bi-person-dash"></i> 移除成员
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card mb-4 border-danger">
+      <div class="card-header text-danger">
+        <i class="bi bi-x-circle"></i> 解散群聊
+      </div>
+      <div class="card-body">
+        <form method="POST">
+          <input type="hidden" name="action" value="delete">
+          <div class="mb-3">
+            <label for="chat_id" class="form-label">群 chat_id <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="chat_id" name="chat_id"
+                   placeholder="oc_d67954e943c5f19f0595b94de745cbc8" required>
+            <div class="form-text">输入要解散的群聊 ID</div>
+          </div>
+
+          <button type="submit" class="btn btn-danger" onclick="return confirm('确定要解散该群聊吗？此操作不可撤销！')">
+            <i class="bi bi-trash"></i> 解散群聊
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <i class="bi bi-info-circle"></i> 说明
+      </div>
+      <div class="card-body small">
+        <ul class="mb-0">
+          <li>创建群：调用飞书 <code>POST /open-apis/im/v1/chats</code> API</li>
+          <li>解散群：调用飞书 <code>DELETE /open-apis/im/v1/chats/{chat_id}</code> API</li>
+          <li>群主默认为机器人所在租户</li>
+          <li>用户 open_id 可在「用户映射」页面查看</li>
+          <li>需要飞书应用拥有 <strong>im:chat</strong> 权限</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

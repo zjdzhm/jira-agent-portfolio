@@ -1,0 +1,127 @@
+{% extends "admin/base.html" %}
+{% block title %}选择要导入的群 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-person-check"></i> 选择要导入的群聊</h4>
+  <span class="text-muted small">从飞书获取到 {{ groups|length }} 个群</span>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if groups %}
+    <form method="post" id="groupForm">
+      <input type="hidden" name="token" value="{{ token }}">
+      
+      <!-- 过滤输入框 -->
+      <div class="mb-3">
+        <input type="text" class="form-control" id="filterInput"
+               placeholder="输入关键词过滤... 空格=AND  | 分隔=OR" oninput="filterGroups()">
+        <small class="text-muted">
+          空格=AND &nbsp; <code>|</code>=OR &nbsp; <code>-</code>=NOT
+          示例：<code>产品 -测试</code>（含"产品"且不含"测试"）
+        </small>
+      </div>
+
+      <div class="mb-3">
+        <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+          <button type="button" class="btn btn-sm btn-outline-primary" onclick="selectVisible(true)">✅ 全选可见</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="selectVisible(false)">❌ 取消可见</button>
+          <span class="text-muted small" id="visibleCount">共 {{ groups|length }} 个</span>
+          <span class="badge bg-success" id="selectedBadge">已选 0 个</span>
+        </div>
+        <hr>
+        <div class="row g-2" id="groupList">
+          {% for g in groups %}
+          <div class="col-md-6 group-item" data-name="{{ g.name }}">
+            <div class="form-check">
+              <input class="form-check-input group-check" type="checkbox"
+                     name="selected_groups" value="{{ g.chat_id }}"
+                     id="g_{{ loop.index }}">
+              <label class="form-check-label" for="g_{{ loop.index }}">
+                <strong>{{ g.name }}</strong>
+                <br><code class="small text-muted">{{ g.chat_id }}</code>
+              </label>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="text-muted" id="countDisplay">已选择 0 个群</span>
+        <button class="btn btn-primary">
+          <i class="bi bi-download"></i> 导入选中群
+        </button>
+      </div>
+    </form>
+
+    <script>
+    function filterGroups() {
+      const raw = document.getElementById('filterInput').value.trim();
+      let visible = 0;
+
+      // 解析条件: -前缀 = NOT，空格 = AND，| = OR
+      // "产品 -测试" → 含"产品"且不含"测试"
+      // "产品|测试" → 含"产品"或含"测试"
+      // "-测试" → 不含"测试"
+      const tokens = raw.split(/\s+/).filter(Boolean);
+      const orMode = raw.includes('|');
+      const orGroups = orMode ? raw.split('|').map(s => s.trim()).filter(Boolean) : [];
+
+      document.querySelectorAll('.group-item').forEach(item => {
+        const name = item.getAttribute('data-name').toLowerCase();
+        let match = !raw;
+
+        if (raw && orMode) {
+          // OR 模式：满足任意一组条件即可
+          match = orGroups.some(group => {
+            const words = group.split(/\s+/).filter(Boolean);
+            return words.every(w => {
+              if (w.startsWith('-')) return !name.includes(w.slice(1));
+              return name.includes(w);
+            });
+          });
+        } else if (raw && !orMode) {
+          // AND 模式：所有条件都要满足
+          match = tokens.every(t => {
+            if (t.startsWith('-')) return !name.includes(t.slice(1));
+            return name.includes(t);
+          });
+        }
+
+        item.classList.toggle('d-none', !match);
+        item.classList.toggle('filtered', !match);
+        if (match) visible++;
+      });
+      const total = document.querySelectorAll('.group-item').length;
+      document.getElementById('visibleCount').textContent =
+        '共 ' + total + ' 个，' + (q ? '筛选出 ' + visible + ' 个' : '显示全部');
+      updateCount();
+    }
+
+    function selectVisible(checked) {
+      document.querySelectorAll('.group-item:not(.d-none) .group-check').forEach(c => c.checked = checked);
+      updateCount();
+    }
+
+    function updateCount() {
+      const n = document.querySelectorAll('.group-check:checked').length;
+      document.getElementById('countDisplay').textContent = '已选择 ' + n + ' 个群';
+      document.getElementById('selectedBadge').textContent = '已选 ' + n + ' 个';
+    }
+
+    document.querySelectorAll('.group-check').forEach(c => {
+      c.addEventListener('change', updateCount);
+    });
+    filterGroups();
+    </script>
+
+    {% else %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-chat-dots fs-1 d-block mb-2"></i>
+      <p>没有获取到群列表</p>
+      <a href="{{ url_for('admin_ui.oauth_authorize') }}" class="btn btn-primary">重新授权</a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

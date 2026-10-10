@@ -1,0 +1,100 @@
+{% extends "admin/base.html" %}
+{% block title %}用户映射 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-people"></i> 用户映射</h4>
+  <div>
+    <form method="post" action="{{ url_for('admin_ui.sync_users') }}" style="display:inline">
+      <button class="btn btn-success">
+        <i class="bi bi-arrow-repeat"></i> 全量同步
+      </button>
+    </form>
+    <span class="text-muted small ms-2">从飞书通讯录拉取用户信息</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if users %}
+    <div class="mb-2">
+      <input type="search" id="filterInput" class="form-control form-control-sm"
+             placeholder="&#x1F50D; 搜索姓名、Email、工号…" style="max-width:400px">
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover" id="usersTable">
+        <thead>
+          <tr>
+            <th style="cursor:pointer" onclick="sortTable(0)"><i class="bi bi-arrow-up-down"></i> Key</th>
+            <th style="cursor:pointer" onclick="sortTable(1)"><i class="bi bi-arrow-up-down"></i> 名称</th>
+            <th style="cursor:pointer" onclick="sortTable(2)"><i class="bi bi-arrow-up-down"></i> Email</th>
+            <th style="cursor:pointer" onclick="sortTable(3)"><i class="bi bi-arrow-up-down"></i> open_id</th>
+            <th style="cursor:pointer" onclick="sortTable(4)"><i class="bi bi-arrow-up-down"></i> user_id</th>
+            <th style="cursor:pointer" onclick="sortTable(5)"><i class="bi bi-arrow-up-down"></i> 工号</th>
+          </tr>
+        </thead>
+        <tbody id="usersBody">
+          {% for u in users %}
+          <tr>
+            <td><code>{{ u.key }}</code></td>
+            <td>{{ u.name or '-' }}</td>
+            <td><code>{{ u.email or '(无)' }}</code></td>
+            <td><code>{{ u.open_id or '-' }}</code></td>
+            <td><code>{{ u.user_id or '-' }}</code></td>
+            <td><code>{{ u.employee_no or '-' }}</code></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="text-muted small mt-2" id="filterCount">共 {{ users | length }} 条记录</p>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-people fs-1 d-block mb-2"></i>
+      <p>暂无用户映射数据</p>
+      <p class="small">
+        点击「全量同步」按钮从飞书通讯录拉取用户信息<br>
+        或等待用户首次与 Bot 交互后自动保存
+      </p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const filterInput = document.getElementById('filterInput');
+  if (!filterInput) return;
+  filterInput.addEventListener('input', function() {
+    const q = this.value.trim().toLowerCase();
+    const rows = document.querySelectorAll('#usersBody tr');
+    let visible = 0;
+    for (const row of rows) {
+      const text = row.textContent.trim().toLowerCase();
+      const match = !q || text.includes(q);
+      row.style.display = match ? '' : 'none';
+      if (match) visible++;
+    }
+    document.getElementById('filterCount').textContent = '筛选后 ' + visible + ' / ' + rows.length + ' 条记录';
+  });
+});
+
+let sortOrder = {};
+function sortTable(col) {
+  const tbody = document.querySelector('#usersBody');
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  sortOrder[col] = !(sortOrder[col] || false);
+  const asc = sortOrder[col];
+  rows.sort((a, b) => {
+    const va = a.cells[col]?.textContent.trim() || '';
+    const vb = b.cells[col]?.textContent.trim() || '';
+    return asc ? va.localeCompare(vb, 'zh-CN') : vb.localeCompare(va, 'zh-CN');
+  });
+  rows.forEach(r => tbody.appendChild(r));
+  document.querySelectorAll('#usersTable thead th .bi').forEach((el, i) => {
+    el.className = i === col ? (asc ? 'bi bi-sort-up' : 'bi bi-sort-down') : 'bi bi-arrow-up-down';
+  });
+}
+</script>
+{% endblock %}

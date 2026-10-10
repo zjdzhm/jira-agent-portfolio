@@ -1,0 +1,82 @@
+# ── jira-webhook 部署（HTTP Webhook + 管理 API）──
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "jira-agent.jiraWebhook.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-webhook
+spec:
+  replicas: {{ .Values.jiraWebhook.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.jiraWebhook.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ .Values.jiraWebhook.rollingUpdate.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "jira-agent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: jira-webhook
+  template:
+    metadata:
+      labels:
+        {{- include "jira-agent.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: jira-webhook
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.jiraWebhook.terminationGracePeriodSeconds }}
+      {{- include "jira-agent.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: jira-webhook
+          image: "{{ include "jira-agent.imageRegistry" . }}{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: {{ toJson .Values.jiraWebhook.command }}
+          ports:
+            - containerPort: {{ .Values.jiraWebhook.port }}
+              name: http
+              protocol: TCP
+          env:
+            {{- include "jira-agent.jiraWebhookEnv" . | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["kill", "-SIGTERM", "1"]
+          resources:
+            {{- toYaml .Values.jiraWebhook.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.jiraWebhook.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.jiraWebhook.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+---
+# ── jira-webhook Service ──
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "jira-agent.jiraWebhook.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-webhook
+  annotations:
+    {{- toYaml .Values.service.annotations | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "jira-agent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-webhook
+  ports:
+    - port: {{ .Values.jiraWebhook.port }}
+      targetPort: {{ .Values.jiraWebhook.port }}
+      name: http
+      protocol: TCP
+---

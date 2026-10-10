@@ -1,0 +1,150 @@
+{{- if .Values.historicalSearch.enabled }}
+{{- if .Values.historicalSearch.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "jira-agent.historicalSearch.fullname" . }}-runtime
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: historical-search
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.historicalSearch.persistence.storageClass }}
+  storageClassName: {{ .Values.historicalSearch.persistence.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.historicalSearch.persistence.size }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "jira-agent.historicalSearch.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: historical-search
+spec:
+  replicas: {{ .Values.historicalSearch.replicas }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "jira-agent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: historical-search
+  template:
+    metadata:
+      labels:
+        {{- include "jira-agent.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: historical-search
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.historicalSearch.terminationGracePeriodSeconds }}
+      {{- include "jira-agent.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: historical-search
+          image: "{{ include "jira-agent.imageRegistry" . }}{{ .Values.historicalSearch.image.repository }}:{{ .Values.historicalSearch.image.tag }}"
+          imagePullPolicy: {{ .Values.historicalSearch.image.pullPolicy }}
+          command: {{ toJson .Values.historicalSearch.command }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.historicalSearch.port }}
+              protocol: TCP
+          env:
+            - name: JIRA_REVISED_API_HOST
+              value: "0.0.0.0"
+            - name: JIRA_REVISED_API_PORT
+              value: {{ .Values.historicalSearch.port | quote }}
+            - name: JIRA_REVISED_RUNTIME_DIR
+              value: "/app/runtime"
+            - name: JIRA_REVISED_KNOWLEDGE_RESET_ENABLED
+              value: {{ .Values.historicalSearch.knowledgeReset.enabled | quote }}
+            - name: JIRA_REVISED_KNOWLEDGE_RESET_WEEKDAY
+              value: {{ .Values.historicalSearch.knowledgeReset.weekday | quote }}
+            - name: JIRA_REVISED_KNOWLEDGE_RESET_HOUR
+              value: {{ .Values.historicalSearch.knowledgeReset.hour | quote }}
+            - name: JIRA_REVISED_KNOWLEDGE_RESET_MINUTE
+              value: {{ .Values.historicalSearch.knowledgeReset.minute | quote }}
+            - name: JIRA_REVISED_KNOWLEDGE_RESET_TIMEZONE
+              value: {{ .Values.historicalSearch.knowledgeReset.timezone | quote }}
+            - name: JIRA_REVISED_KNOWLEDGE_RESET_RETRY_SECONDS
+              value: {{ .Values.historicalSearch.knowledgeReset.retrySeconds | quote }}
+            - name: JIRA_REVISED_KNOWLEDGE_RESET_GRACE_SECONDS
+              value: {{ .Values.historicalSearch.knowledgeReset.graceSeconds | quote }}
+            - name: RUNTIME_DIR
+              value: "/app/runtime"
+            - name: JIRA_JSON_PATH
+              value: "/app/data/jira_issues_cleaned.json"
+            - name: EMBEDDING_MODEL_PATH
+              value: "/app/models/qwen-encoder"
+            - name: EMBEDDING_DEVICE
+              value: {{ .Values.historicalSearch.embeddingDevice | quote }}
+            - name: EMBEDDING_BATCH_SIZE
+              value: {{ .Values.historicalSearch.embeddingBatchSize | quote }}
+            - name: EMBEDDING_SHOW_PROGRESS
+              value: {{ .Values.historicalSearch.embeddingShowProgress | quote }}
+            - name: MODEL_BASE_URL
+              value: {{ .Values.historicalSearch.modelBaseUrl | quote }}
+            - name: MODEL_NAME
+              value: {{ .Values.historicalSearch.modelName | quote }}
+            - name: JUDGE_MODEL_NAME
+              value: {{ .Values.historicalSearch.judgeModelName | quote }}
+            - name: MEMORY_MODEL_NAME
+              value: {{ .Values.historicalSearch.memoryModelName | quote }}
+            - name: JIRA_REVISED_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "jira-agent.fullname" . }}-secret
+                  key: HISTORICAL_SEARCH_API_KEY
+            - name: MODEL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "jira-agent.fullname" . }}-secret
+                  key: HISTORICAL_SEARCH_MODEL_API_KEY
+          resources:
+            {{- toYaml .Values.historicalSearch.resources | nindent 12 }}
+          volumeMounts:
+            - name: runtime
+              mountPath: /app/runtime
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+      volumes:
+        - name: runtime
+          {{- if .Values.historicalSearch.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "jira-agent.historicalSearch.fullname" . }}-runtime
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "jira-agent.historicalSearch.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: historical-search
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "jira-agent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: historical-search
+  ports:
+    - name: http
+      port: {{ .Values.historicalSearch.port }}
+      targetPort: http
+      protocol: TCP
+{{- end }}

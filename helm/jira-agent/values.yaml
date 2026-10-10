@@ -1,0 +1,297 @@
+# ════════════════════════════════════════════
+# Jira Agent Helm Values
+# ════════════════════════════════════════════
+
+# ── 全局配置 ──
+global:
+  namespace: jira-agent
+  imageRegistry: ""
+  imagePullSecrets: []
+
+# ── 飞书应用配置 ──
+feishu:
+  appId: "cli_xxxxxxxxxxxxxxxx"
+  appSecret: ""  # 建议通过 --set feishu.appSecret=xxx 或已有 Secret 传入
+  encryptKey: ""
+  verificationToken: ""
+
+# ── Jira 配置 ──
+jira:
+  url: "https://jira.sailyond.com"
+  username: ""
+  password: ""
+  # token 优先于 username+password
+  token: ""
+  verifySsl: true
+  # Jira 中用于标记"现场"的自定义字段名称
+  siteFieldName: "现场"
+  attachmentMaxMb: 10
+  attachmentTimeout: 300
+  # Jira Feishu Plugin API Key（必填，用于以用户权限操作 Jira）
+  pluginApiKey: ""
+
+# ── Nextcloud 大附件材料目录 ──
+nextcloud:
+  url: "https://nextcloud.sailyond.com"
+  username: ""
+  appPassword: ""
+  verifySsl: true
+  timeout: 30
+
+# ── Redis 配置 ──
+redis:
+  # 内置部署: true=部署自带 Redis, false=使用外部 Redis
+  enabled: true
+  # 外部 Redis 地址（enabled=false 时生效）
+  externalUrl: "redis://external-redis:6379/0"
+  # 内置 Redis 配置
+  image:
+    repository: reg.sailyond.com/base/redis
+    tag: 7-alpine
+    pullPolicy: IfNotPresent
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 100m
+    limits:
+      memory: 1Gi
+      cpu: 500m
+
+# ── 统一镜像配置（单镜像，通过 command 区分服务）──
+image:
+  repository: reg.sailyond.com/base/jira-agent
+  tag: latest
+  pullPolicy: Always
+
+# ── 历史 Jira 检索服务（独立模型镜像）──
+historicalSearch:
+  enabled: true
+  name: historical-search
+  replicas: 1
+  image:
+    repository: reg.sailyond.com/web/jira-agent/historical-search
+    tag: latest
+    pullPolicy: Always
+  command: ["python", "-m", "jira_agent_revised.integration_api_main"]
+  port: 8765
+  modelApiKey: ""  # 留空时复用 agent.llmApiKey
+  modelBaseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1"
+  modelName: "deepseek-v4-flash-0731"
+  judgeModelName: "deepseek-v4-flash-0731"
+  memoryModelName: "deepseek-v4-flash-0731"
+  embeddingDevice: "cpu"
+  embeddingBatchSize: 64
+  embeddingShowProgress: true
+  knowledgeReset:
+    enabled: true
+    weekday: 6  # Monday=0, Sunday=6
+    hour: 3
+    minute: 0
+    timezone: "Asia/Shanghai"
+    retrySeconds: 600
+    graceSeconds: 3600
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+  resources:
+    requests:
+      memory: 2Gi
+      cpu: "1"
+    limits:
+      memory: 6Gi
+      cpu: "4"
+  terminationGracePeriodSeconds: 30
+
+# ── feishu-ws 配置（WS 长连接生产者）──
+# 仅负责 WS 连接，接收事件后放入 Redis 队列
+feishuWs:
+  name: feishu-ws
+  replicas: 1  # 固定为 1（WS 单例限制）
+  command: ["python", "-m", "src.services.feishu_ws_producer"]
+  port: 8080
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 200m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+  # 滚动升级策略
+  rollingUpdate:
+    maxSurge: 0       # WS 单例，不允许超量
+    maxUnavailable: 1
+  terminationGracePeriodSeconds: 30
+
+# ── feishu-worker 配置（事件消费者 + 报告调度器）──
+# 从 Redis 队列读取事件进行处理，可独立重启不丢消息
+feishuWorker:
+  name: feishu-worker
+  replicas: 1
+  command: ["python", "-m", "src.services.feishu_worker"]
+  port: 8080
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 200m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+  terminationGracePeriodSeconds: 30
+
+# ── jira-api 配置（管理 API + Web UI）──
+# 提供站点/报告管理 API、管理后台页面、健康检查。
+# 与 jira-webhook 分离，升级 webhook 时管理界面不受影响。
+jiraApi:
+  name: jira-api
+  replicas: 1
+  command:
+    - gunicorn
+    - --bind
+    - "0.0.0.0:8080"
+    - --workers
+    - "2"
+    - --timeout
+    - "120"
+    - --access-logfile
+    - "-"
+    - --error-logfile
+    - "-"
+    - "src.services.api_main:get_app()"
+  port: 8080
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 200m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+  terminationGracePeriodSeconds: 30
+  ingress: {}  # Ingress 已统一到顶层 ingress 配置
+
+# ── jira-worker 配置（Jira 事件消费者）──
+# 从 Redis 队列读取 Jira Webhook 事件，处理业务逻辑（发送飞书通知等）
+jiraWorker:
+  name: jira-worker
+  replicas: 1
+  command: ["python", "-m", "src.services.jira_worker"]
+  port: 8080
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 200m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+  terminationGracePeriodSeconds: 30
+
+# ── jira-webhook 配置（HTTP Webhook 生产者）──
+# 仅接收 Jira Webhook 请求，将事件推入 Redis 队列。
+# 不含管理 API / Jira 客户端，升级时独立部署不影响其他服务。
+jiraWebhook:
+  name: jira-webhook
+  replicas: 1
+  command:
+    - gunicorn
+    - --bind
+    - "0.0.0.0:8080"
+    - --workers
+    - "4"
+    - --timeout
+    - "120"
+    - --access-logfile
+    - "-"
+    - --error-logfile
+    - "-"
+    - "src.services.webhook_main:get_app()"
+  port: 8080
+  resources:
+    requests:
+      memory: 256Mi
+      cpu: 200m
+    limits:
+      memory: 512Mi
+      cpu: 500m
+  # 滚动升级策略
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0  # 始终保持 N-1 个 Pod 在线
+  terminationGracePeriodSeconds: 30
+  ingress: {}  # Ingress 已统一到顶层 ingress 配置
+
+# ── 管理后台认证 ──
+# 所有带管理 API 的服务（jira-api）共用此 Key
+adminApiKey: ""  # 建议通过 --set adminApiKey=xxx 传入
+
+# ── 默认通知群 ID（站点未匹配时的兜底）──
+defaultNotifyChatId: ""
+
+# ── LLM Agent 配置（@机器人 多轮对话）──
+agent:
+  enabled: true
+  # OpenAI-compatible API 端点（内网）
+  llmApiUrl: "http://your-llm-api:8000/v1/chat/completions"
+  llmApiKey: ""  # 建议通过 --set agent.llmApiKey=xxx 传入
+  llmModel: "gpt-4o"
+  llmTimeout: 60
+  llmMaxTokens: 2048
+  sessionTtl: 604800  # 会话 TTL（秒，7 天）
+  maxIterations: 8
+  # === HISTORICAL_SEARCH_INTEGRATION: BEGIN ADDED VALUES ===
+  historicalSearchUrl: ""
+  historicalSearchApiKey: ""  # 建议通过 --set agent.historicalSearchApiKey=xxx 传入
+  historicalSearchCsvThreshold: 20
+  # === HISTORICAL_SEARCH_INTEGRATION: END ADDED VALUES ===
+
+# ── 报告调度配置 ──
+scheduler:
+  syncInterval: 300   # 配置同步间隔（秒）
+  timezone: "Asia/Shanghai"
+
+# ── Ingress 配置（统一入口，路径区分后端）──
+ingress:
+  enabled: true
+  className: kong-default
+  annotations: {}
+  hosts:
+    - host: jira-agent.sailyond.com
+  tls:
+    - hosts:
+        - jira-agent.sailyond.com
+      secretName: jira-agent-tls
+
+# ── 通用服务配置 ──
+service:
+  type: ClusterIP
+  annotations: {}
+
+# ── 日志配置 ──
+logLevel: INFO
+
+# ── 默认站点映射（可选，初次部署时预置）──
+defaultSites: []
+  # - id: beijing
+  #   name: 北京现场
+  #   jiraFieldValue: 北京
+  #   feishuChatIds:
+  #     - "oc_xxxxxxxx"
+  #   jiraProjectKeys: "BJ,PROJ"
+
+# ── 默认报告模板（可选，初次部署时预置）──
+defaultReports: []
+  # - id: bj-daily
+  #   name: 北京每日汇总
+  #   jql: "project = BJ AND updated >= -1d ORDER BY updated DESC"
+  #   schedule: "0 9 * * 1-5"
+  #   siteId: beijing
+  #   recipients:
+  #     chats:
+  #       - "oc_xxxxxxxx"
+  #     users: []

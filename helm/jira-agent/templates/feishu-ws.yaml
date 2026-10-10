@@ -1,0 +1,81 @@
+# ── feishu-ws 部署（WS 长连接生产者）──
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "jira-agent.feishuWs.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: feishu-ws
+spec:
+  replicas: {{ .Values.feishuWs.replicas }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.feishuWs.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ .Values.feishuWs.rollingUpdate.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "jira-agent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: feishu-ws
+  template:
+    metadata:
+      labels:
+        {{- include "jira-agent.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: feishu-ws
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.feishuWs.terminationGracePeriodSeconds }}
+      {{- include "jira-agent.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: feishu-ws
+          image: "{{ include "jira-agent.imageRegistry" . }}{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: {{ toJson .Values.feishuWs.command }}
+          ports:
+            - containerPort: {{ .Values.feishuWs.port }}
+              name: http
+              protocol: TCP
+          env:
+            {{- include "jira-agent.feishuWsEnv" . | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["kill", "-SIGTERM", "1"]
+          resources:
+            {{- toYaml .Values.feishuWs.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.feishuWs.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ .Values.feishuWs.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+---
+# ── feishu-ws Service ──
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "jira-agent.feishuWs.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: feishu-ws
+  annotations:
+    {{- toYaml .Values.service.annotations | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "jira-agent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: feishu-ws
+  ports:
+    - port: {{ .Values.feishuWs.port }}
+      targetPort: {{ .Values.feishuWs.port }}
+      name: http
+      protocol: TCP

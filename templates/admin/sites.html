@@ -1,0 +1,97 @@
+{% extends "admin/base.html" %}
+{% block title %}站点管理 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-geo-alt"></i> 站点管理</h4>
+  <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#siteModal">
+    <i class="bi bi-plus-lg"></i> 添加站点
+  </button>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if sites %}
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>名称</th>
+            <th>Jira 字段值</th>
+            <th>飞书群 ID</th>
+            <th>项目 Key</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for site in sites %}
+          <tr>
+            <td><code>{{ site.id }}</code></td>
+            <td>{{ site.name }}</td>
+            <td><span class="badge bg-info">{{ site.jira_field_value }}</span></td>
+            <td>
+              {% for chat in site.feishu_chat_ids %}
+              <code>{{ chat }}</code>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </td>
+            <td><code>{{ site.jira_project_keys }}</code></td>
+            <td>
+              <form method="post" action="{{ url_for('admin_ui.delete_site', site_id=site.id) }}"
+                    onsubmit="return confirm('确定删除站点 {{ site.name }}？')" style="display:inline">
+                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-geo-alt fs-1 d-block mb-2"></i>
+      <p>暂无站点配置，点击右上角添加</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- 添加站点对话框 -->
+<div class="modal fade" id="siteModal">
+  <div class="modal-dialog">
+    <form method="post" action="{{ url_for('admin_ui.create_site') }}">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title">添加站点</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">站点 ID</label>
+            <input name="id" class="form-control" placeholder="beijing" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">站点名称</label>
+            <input name="name" class="form-control" placeholder="北京现场" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Jira 现场字段值</label>
+            <input name="jira_field_value" class="form-control" placeholder="北京" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">飞书群 Chat ID</label>
+            <input name="feishu_chat_id" class="form-control" placeholder="oc_xxxxxxxxx" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">项目 Key（逗号分隔）</label>
+            <input name="jira_project_keys" class="form-control" placeholder="BJ,PROJ">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+          <button class="btn btn-primary">创建</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

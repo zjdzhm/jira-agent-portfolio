@@ -1,0 +1,234 @@
+{% extends "admin/base.html" %}
+{% block title %}飞书群列表 - Jira Agent{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4><i class="bi bi-chat-dots"></i> 飞书群列表</h4>
+  <div>
+    <form method="post" action="{{ url_for('admin_ui.sync_groups_cache') }}" style="display:inline">
+      <input type="hidden" name="next" value="{{ url_for('admin_ui.groups') }}">
+      <button class="btn btn-success">
+        <i class="bi bi-arrow-repeat"></i> 刷新群列表
+      </button>
+    </form>
+    <a href="{{ url_for('admin_ui.oauth_authorize') }}" class="btn btn-warning">
+      <i class="bi bi-person-check"></i> OAuth 导入
+    </a>
+    <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addGroupModal">
+      <i class="bi bi-plus-lg"></i> 手动添加
+    </button>
+    <span class="text-muted small ms-2" id="groupCount">共 {{ groups | length }} 个群</span>
+    <span class="text-muted small ms-2">| 已绑定 <span id="boundNum">{{ groups | selectattr('bound', 'equalto', true) | list | length }}</span> 个</span>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    {% if groups %}
+    <div class="mb-2">
+      <input type="search" id="filterInput" class="form-control form-control-sm"
+             placeholder="&#x1F50D; 搜索群名称…" style="max-width:300px">
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover" id="groupsTable">
+        <thead>
+          <tr>
+            <th style="cursor:pointer" onclick="sortTable(0)">
+              <i class="bi bi-arrow-up-down"></i> 群名称
+            </th>
+            <th style="cursor:pointer" onclick="sortTable(1)">
+              <i class="bi bi-arrow-up-down"></i> Chat ID
+            </th>
+            <th style="cursor:pointer" onclick="sortTable(2)">
+              <i class="bi bi-arrow-up-down"></i> 绑定状态
+            </th>
+            <th>来源</th>
+            <th style="width:150px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="groupsBody">
+          {% for g in groups %}
+          <tr>
+            <td>{{ g.name }}</td>
+            <td><code>{{ g.chat_id }}</code></td>
+            <td class="bind-badge">
+              {% if g.bound %}
+              <span class="badge bg-success">已绑定</span>
+              {% else %}
+              <span class="badge bg-secondary">未绑定</span>
+              {% endif %}
+            </td>
+            <td><span class="badge bg-info">{{ g.source }}</span></td>
+            <td>
+              <div class="btn-group btn-group-sm">
+                <button class="btn btn-outline-primary copy-name-btn" data-name="{{ g.name }}" title="复制群名称">复制</button>
+                {% if not g.bot_in_group %}
+                <button class="btn btn-outline-success add-bot-btn" data-chat-id="{{ g.chat_id }}" data-name="{{ g.name }}" title="将机器人添加到此群">+机器人</button>
+                {% endif %}
+                <form method="post" action="{{ url_for('admin_ui.delete_group', chat_id=g.chat_id) }}"
+                      onsubmit="return confirm('删除群「{{ g.name }}」？仅删除本地记录，不会影响飞书群')" style="display:inline">
+                  <button class="btn btn-outline-danger" title="删除本地记录">🗑</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="text-muted small mt-2" id="filterCount">共 {{ groups | length }} 条记录</p>
+    {% else %}
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-chat-dots fs-1 d-block mb-2"></i>
+      <p>暂无群列表数据</p>
+      <p class="small">
+        点击「OAuth 导入」从飞书拉取可见的群列表<br>
+        或点击「刷新群列表」同步 Bot 所在的群
+      </p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<!-- 手动添加对话框 -->
+<div class="modal fade" id="addGroupModal">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">手动添加群聊</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label">飞书群 Chat ID</label>
+          <input type="text" id="addChatId" class="form-control" placeholder="oc_xxxxxxxxxx" required>
+          <small class="text-muted">输入 Chat ID 后自动获取群名称并加入列表</small>
+        </div>
+        <div id="addResult" class="d-none"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+        <button id="addGroupBtn" class="btn btn-primary">查询并添加</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // 手动添加群聊
+  const addBtn = document.getElementById('addGroupBtn');
+  const addInput = document.getElementById('addChatId');
+  const addResult = document.getElementById('addResult');
+  addBtn.addEventListener('click', async function() {
+    const chatId = addInput.value.trim();
+    if (!chatId) { alert('请输入 Chat ID'); return; }
+    this.disabled = true;
+    this.textContent = '查询中…';
+    addResult.classList.add('d-none');
+    try {
+      const resp = await fetch('{{ url_for("admin_ui.add_group") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'chat_id=' + encodeURIComponent(chatId)
+      });
+      const result = await resp.json();
+      if (result.ok) {
+        addResult.className = 'alert alert-success';
+        addResult.textContent = '✅ 已添加：' + result.name;
+        addResult.classList.remove('d-none');
+        addInput.value = '';
+        setTimeout(() => window.location.reload(), 1500);
+      } else {
+        addResult.className = 'alert alert-danger';
+        addResult.textContent = '❌ ' + (result.error || '添加失败');
+        addResult.classList.remove('d-none');
+      }
+    } catch (err) {
+      addResult.className = 'alert alert-danger';
+      addResult.textContent = '❌ 请求失败: ' + err.message;
+      addResult.classList.remove('d-none');
+    } finally {
+      this.disabled = false;
+      this.textContent = '查询并添加';
+    }
+  });
+
+  // 添加机器人
+  // 添加机器人
+  document.querySelectorAll('.add-bot-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const name = this.dataset.name;
+      alert('请在飞书群「' + name + '」的群设置中手动添加机器人。\n\n操作步骤：\n1. 打开飞书群聊\n2. 点击右上角「…」→ 群设置\n3. 添加机器人 → 搜索「Jira 小助手」\n4. 点击添加即可');
+    });
+  });
+
+  // 复制群名称
+  document.querySelectorAll('.copy-name-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      const name = this.dataset.name;
+      const copy = (text) => {
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(text).then(() => {
+            this.textContent = '已复制';
+            setTimeout(() => this.textContent = '复制名称', 1500);
+          }).catch(() => fallback(text));
+        } else {
+          fallback(text);
+        }
+      };
+      const fallback = (text) => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); this.textContent = '已复制'; setTimeout(() => this.textContent = '复制名称', 1500); }
+        catch(e) { alert('复制失败，请手动选择群名称复制'); }
+        document.body.removeChild(ta);
+      };
+      copy(name);
+    });
+  });
+
+  // 搜索过滤
+  const filterInput = document.getElementById('filterInput');
+  if (filterInput) {
+    filterInput.addEventListener('input', function() {
+      const q = this.value.trim().toLowerCase();
+      const rows = document.querySelectorAll('#groupsBody tr');
+      let visible = 0;
+      for (const row of rows) {
+        const name = row.cells[0]?.textContent.trim().toLowerCase() || '';
+        const match = !q || name.includes(q);
+        row.style.display = match ? '' : 'none';
+        if (match) visible++;
+      }
+      const fc = document.getElementById('filterCount');
+      if (fc) fc.textContent = '筛选后 ' + visible + ' / ' + rows.length + ' 条记录';
+    });
+  }
+});
+
+// 排序
+let sortOrder = {};
+function sortTable(col) {
+  const table = document.getElementById('groupsTable');
+  const tbody = table.querySelector('tbody');
+  const rows = Array.from(tbody.querySelectorAll('tr'));
+  sortOrder[col] = !(sortOrder[col] || false);
+  const asc = sortOrder[col];
+  rows.sort((a, b) => {
+    let va = a.cells[col]?.textContent.trim() || '';
+    let vb = b.cells[col]?.textContent.trim() || '';
+    return asc ? va.localeCompare(vb, 'zh-CN') : vb.localeCompare(va, 'zh-CN');
+  });
+  rows.forEach(r => tbody.appendChild(r));
+  table.querySelectorAll('thead th .bi').forEach((el, i) => {
+    el.className = i === col ? (asc ? 'bi bi-sort-up' : 'bi bi-sort-down') : 'bi bi-arrow-up-down';
+  });
+}
+</script>
+{% endblock %}

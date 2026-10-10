@@ -1,0 +1,124 @@
+# Jira Agent 本地开发环境
+# 使用: docker compose up -d
+# 查看日志: docker compose logs -f
+
+name: jira-agent-local
+
+services:
+
+  # ── Redis ──
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redis-data:/data
+
+  # ── feishu-ws (WS 长连接生产者) ──
+  # 仅负责 WS 连接，接收事件后放入 Redis 队列
+  feishu-ws:
+    build: .
+    command: python -m src.services.feishu_ws_producer
+    ports:
+      - "9080:8080"   # 健康检查端口，映射到主机的 9080
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /app
+          ignore:
+            - .venv/
+            - .git/
+            - helm/
+
+  # ── feishu-worker (事件消费者 + 报告调度器) ──
+  # 从 Redis 队列读取事件进行处理，可独立重启不丢消息
+  feishu-worker:
+    build: .
+    command: python -m src.services.feishu_worker
+    ports:
+      - "9082:8080"   # 健康检查端口，映射到主机的 9082
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /app
+          ignore:
+            - .venv/
+            - .git/
+            - helm/
+
+  # ── jira-webhook (HTTP Webhook 生产者) ──
+  # 仅接收 Jira Webhook 请求，将事件推入 Redis 队列。
+  # 不含管理 API / Jira 客户端，升级时独立部署不影响其他服务。
+  jira-webhook:
+    build: .
+    command: gunicorn --bind "0.0.0.0:8080" --workers 2 --timeout 300 --reload --access-logfile - --error-logfile - "src.services.webhook_main:get_app()"
+    ports:
+      - "9081:8080"   # Webhook 接收端口
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /app
+          ignore:
+            - .venv/
+            - .git/
+            - helm/
+
+  # ── jira-api (管理 API + Web UI) ──
+  # 提供站点/报告管理 API、管理后台页面、健康检查。
+  # 与 jira-webhook 分离，升级 webhook 时管理界面不受影响。
+  jira-api:
+    build: .
+    command: gunicorn --bind "0.0.0.0:8080" --workers 2 --timeout 300 --reload --access-logfile - --error-logfile - "src.services.api_main:get_app()"
+    ports:
+      - "9084:8080"   # 管理 API + UI 端口
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /app
+          ignore:
+            - .venv/
+            - .git/
+            - helm/
+
+  # ── jira-worker (Jira 事件消费者) ──
+  # 从 Redis 队列读取 Jira Webhook 事件，处理业务逻辑（发送飞书通知等）
+  jira-worker:
+    build: .
+    command: python -m src.services.jira_worker
+    ports:
+      - "9083:8080"   # 健康检查端口，映射到主机的 9083
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    develop:
+      watch:
+        - action: sync
+          path: .
+          target: /app
+          ignore:
+            - .venv/
+            - .git/
+            - helm/
+
+volumes:
+  redis-data:

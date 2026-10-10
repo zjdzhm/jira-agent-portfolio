@@ -1,0 +1,88 @@
+stages:
+  - test
+  - container
+
+unit-test:
+  tags:
+    - linux
+  stage: test
+  image: reg.sailyond.com/base/python:3.11-slim
+  variables:
+    GIT_LFS_SKIP_SMUDGE: "1"
+  rules:
+    - if: '$CI_COMMIT_TAG'
+    - if: '$CI_COMMIT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
+  script:
+    - python -m pip install --no-cache-dir -i https://repo.sailyond.com/repository/pypi-tsinghua/simple -r requirements-dev.txt
+    - python -m pytest -q tests --junitxml=.pytest_cache/junit.xml
+  artifacts:
+    when: always
+    reports:
+      junit: .pytest_cache/junit.xml
+
+container-image:
+  tags:
+    - linux
+  stage: container
+  image: reg.sailyond.com/base/docker:27
+  services:
+    - name: reg.sailyond.com/base/docker:27-dind
+      alias: docker
+  before_script: []
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+    GIT_LFS_SKIP_SMUDGE: "1"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+  script:
+    - |
+      echo "Waiting for Docker daemon to be ready..."
+      timeout 60 sh -c 'until docker info > /dev/null 2>&1; do sleep 1; done'
+      echo "Docker daemon is ready."
+    - docker info
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker pull "$CI_REGISTRY_IMAGE:latest" || true
+    - docker build --pull --build-arg BUILDKIT_INLINE_CACHE=1 --cache-from "$CI_REGISTRY_IMAGE:latest" -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        docker tag "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" "$CI_REGISTRY_IMAGE:latest"
+        docker push "$CI_REGISTRY_IMAGE:latest"
+      fi
+
+historical-search-image:
+  tags:
+    - linux
+  stage: container
+  image: reg.sailyond.com/base/docker:27
+  services:
+    - name: reg.sailyond.com/base/docker:27-dind
+      alias: docker
+  timeout: 90m
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+    HISTORICAL_SEARCH_IMAGE: "$CI_REGISTRY_IMAGE/historical-search"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
+      changes:
+        - jira_agent_revised/**/*
+        - .gitattributes
+        - .gitlab-ci.yml
+    - when: never
+  script:
+    - |
+      echo "Waiting for Docker daemon to be ready..."
+      timeout 60 sh -c 'until docker info > /dev/null 2>&1; do sleep 1; done'
+      echo "Docker daemon is ready."
+    - test "$(wc -c < jira_agent_revised/models/qwen-encoder/model.safetensors)" -gt 100000000
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker pull "$HISTORICAL_SEARCH_IMAGE:latest" || true
+    - docker build --pull --build-arg BUILDKIT_INLINE_CACHE=1 --cache-from "$HISTORICAL_SEARCH_IMAGE:latest" -t "$HISTORICAL_SEARCH_IMAGE:$CI_COMMIT_SHORT_SHA" jira_agent_revised
+    - docker push "$HISTORICAL_SEARCH_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - |
+      docker tag "$HISTORICAL_SEARCH_IMAGE:$CI_COMMIT_SHORT_SHA" "$HISTORICAL_SEARCH_IMAGE:latest"
+      docker push "$HISTORICAL_SEARCH_IMAGE:latest"

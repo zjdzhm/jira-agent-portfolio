@@ -1,0 +1,54 @@
+# ── 公共配置 ConfigMap ──
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "jira-agent.fullname" . }}-config
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+data:
+  # 飞书
+  FEISHU_APP_ID: {{ .Values.feishu.appId | quote }}
+  FEISHU_ENCRYPT_KEY: {{ .Values.feishu.encryptKey | quote }}
+  FEISHU_VERIFICATION_TOKEN: {{ .Values.feishu.verificationToken | quote }}
+
+  # Jira
+  JIRA_URL: {{ .Values.jira.url | quote }}
+  JIRA_VERIFY_SSL: {{ .Values.jira.verifySsl | quote }}
+  JIRA_SITE_FIELD_NAME: {{ .Values.jira.siteFieldName | quote }}
+  JIRA_ATTACHMENT_MAX_MB: {{ .Values.jira.attachmentMaxMb | quote }}
+  JIRA_ATTACHMENT_TIMEOUT: {{ .Values.jira.attachmentTimeout | quote }}
+
+  # Nextcloud
+  NEXTCLOUD_URL: {{ .Values.nextcloud.url | quote }}
+  NEXTCLOUD_VERIFY_SSL: {{ .Values.nextcloud.verifySsl | quote }}
+  NEXTCLOUD_TIMEOUT: {{ .Values.nextcloud.timeout | quote }}
+
+  # 日志
+  LOG_LEVEL: {{ .Values.logLevel | quote }}
+
+  # 调度
+  SCHEDULER_SYNC_INTERVAL: {{ .Values.scheduler.syncInterval | quote }}
+  REPORT_TIMEZONE: {{ .Values.scheduler.timezone | quote }}
+
+  # 通知
+  DEFAULT_NOTIFY_CHAT_ID: {{ .Values.defaultNotifyChatId | quote }}
+
+  # LLM Agent
+  LLM_API_URL: {{ .Values.agent.llmApiUrl | quote }}
+  LLM_MODEL: {{ .Values.agent.llmModel | quote }}
+  LLM_TIMEOUT: {{ .Values.agent.llmTimeout | quote }}
+  LLM_MAX_TOKENS: {{ .Values.agent.llmMaxTokens | quote }}
+  AGENT_ENABLED: {{ .Values.agent.enabled | quote }}
+  AGENT_SESSION_TTL: {{ .Values.agent.sessionTtl | quote }}
+  AGENT_MAX_ITERATIONS: {{ .Values.agent.maxIterations | quote }}
+  # === HISTORICAL_SEARCH_INTEGRATION: BEGIN ADDED CONFIGMAP ===
+  {{- if .Values.agent.historicalSearchUrl }}
+  HISTORICAL_SEARCH_URL: {{ .Values.agent.historicalSearchUrl | quote }}
+  {{- else if .Values.historicalSearch.enabled }}
+  HISTORICAL_SEARCH_URL: {{ printf "http://%s:%v" (include "jira-agent.historicalSearch.fullname" .) .Values.historicalSearch.port | quote }}
+  {{- else }}
+  HISTORICAL_SEARCH_URL: ""
+  {{- end }}
+  HISTORICAL_SEARCH_CSV_THRESHOLD: {{ .Values.agent.historicalSearchCsvThreshold | quote }}
+  # === HISTORICAL_SEARCH_INTEGRATION: END ADDED CONFIGMAP ===

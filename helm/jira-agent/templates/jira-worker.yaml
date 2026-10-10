@@ -1,0 +1,77 @@
+# ── jira-worker 部署（Jira 事件消费者）──
+# 从 Redis 队列读取 Jira Webhook 事件，处理业务逻辑（发送飞书通知等）
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "jira-agent.jiraWorker.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-worker
+spec:
+  replicas: {{ .Values.jiraWorker.replicas }}
+  selector:
+    matchLabels:
+      {{- include "jira-agent.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: jira-worker
+  template:
+    metadata:
+      labels:
+        {{- include "jira-agent.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: jira-worker
+    spec:
+      terminationGracePeriodSeconds: {{ .Values.jiraWorker.terminationGracePeriodSeconds }}
+      {{- include "jira-agent.imagePullSecrets" . | nindent 6 }}
+      containers:
+        - name: jira-worker
+          image: "{{ include "jira-agent.imageRegistry" . }}{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: {{ toJson .Values.jiraWorker.command }}
+          ports:
+            - containerPort: {{ .Values.jiraWorker.port }}
+              name: http
+              protocol: TCP
+          env:
+            {{- include "jira-agent.jiraWorkerEnv" . | nindent 12 }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["kill", "-SIGTERM", "1"]
+          resources:
+            {{- toYaml .Values.jiraWorker.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: {{ .Values.jiraWorker.port }}
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: {{ .Values.jiraWorker.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 5
+---
+# ── jira-worker Service ──
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "jira-agent.jiraWorker.fullname" . }}
+  namespace: {{ include "jira-agent.namespace" . }}
+  labels:
+    {{- include "jira-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-worker
+  annotations:
+    {{- toYaml .Values.service.annotations | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "jira-agent.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: jira-worker
+  ports:
+    - port: {{ .Values.jiraWorker.port }}
+      targetPort: {{ .Values.jiraWorker.port }}
+      name: http
+      protocol: TCP
