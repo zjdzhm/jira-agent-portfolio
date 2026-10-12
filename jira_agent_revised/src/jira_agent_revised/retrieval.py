@@ -67,7 +67,9 @@ class HybridRetrievalService:
         stat = self.repository.path.stat()
         raw = (
             f"{self.repository.path}|{stat.st_size}|{stat.st_mtime_ns}|"
-            f"{self.settings.embedding_model_path}|"
+            f"embedding_base_url={self.settings.openai_base_url}|"
+            f"embedding_model={self.settings.embedding_model_name}|"
+            f"query_instruction={self.settings.embedding_query_instruction.strip()}|"
             f"max_chars={self.settings.embedding_max_chars}"
         )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]

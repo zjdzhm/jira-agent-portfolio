@@ -32,7 +32,7 @@ HISTORICAL_SEARCH_CSV_THRESHOLD=20
 ## 现有 K8s：复用线上模型
 
 `helm/jira-agent/values-historical-existing-model.yaml` 已按 2026-10-09 核对的线上配置填写。
-三个模型角色统一使用 `deepseek-v4-flash`，密钥复用现有 `LLM_API_KEY`。
+三个模型角色统一使用 `deepseek-v4.1-flash`，密钥复用现有 `LLM_API_KEY`。
 模型基础地址为 `https://llm-api.sailyond.com/v1`，不要在 `modelBaseUrl` 后加 `/chat/completions`。
 
 容器内路径已由 Dockerfile 和 Chart 配置，不需要写 Windows 本机路径：
@@ -40,10 +40,11 @@ HISTORICAL_SEARCH_CSV_THRESHOLD=20
 | 内容 | 容器路径 | 来源 |
 | --- | --- | --- |
 | Jira 数据快照 | `/app/data/jira_issues_cleaned.json` | 构建镜像时复制 |
-| 本地向量模型 | `/app/models/qwen-encoder` | 构建镜像时复制完整模型权重 |
 | 结果、记忆、索引等运行数据 | `/app/runtime` | 10Gi PVC，存储类 `csi-rbd-sc` |
 
-复用在线语言模型仍需要本地向量模型。当前数据快照不会自动从 Jira 更新；
+语言模型和向量模型都调用 `https://llm-api.sailyond.com/v1`。向量模型使用
+`Qwen/Qwen3-Embedding-0.6B` 的 `/v1/embeddings` 接口，复用 `LLM_API_KEY`，镜像不再包含本地模型权重。
+当前数据快照不会自动从 Jira 更新；
 更新源 JSON 后需重新构建检索镜像。PVC 保存 runtime，不会自动更新源 JSON。
 
 PVC 保持 10Gi。独立检索 API 默认在每周日 03:00（`Asia/Shanghai`）全量清空
@@ -52,7 +53,7 @@ Monday=0、Sunday=6。该检查由独立后台线程完成，不进入用户提�
 
 如果计划时间仍有排队/运行中的任务、异步记忆写入，或一小时内刚完成且可能仍在发送的结果，
 本次清理会推迟，并每 10 分钟重试。清空通过原子切换 `threads` 目录完成；向量索引、embedding
-缓存、SQLite 任务记录、模型、数据快照和 PVC 都会保留。部署必须保持单副本，以免多个实例同时
+缓存、SQLite 任务记录、数据快照和 PVC 都会保留。部署必须保持单副本，以免多个实例同时
 操作同一份本地 SQLite 和知识目录。
 
 已清理的历史结果不能继续筛选，需要重新描述完整条件发起检索；飞书中的旧结果和已发送 CSV
@@ -75,7 +76,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\helm\deploy-historical-sea
 ```
 
 此命令会实际构建、推送镜像并升级线上 `jira-agent`。默认使用桌面的 `config.zhangbozhe`，
-下载完整 Git LFS 向量模型，发布两个镜像，创建检索 Deployment、Service 和 10Gi PVC，最后重启 worker。
+发布两个镜像，创建检索 Deployment、Service 和 10Gi PVC，最后重启 worker。
 Docker 登录若提示凭据，填写镜像仓库账号。任一步骤失败都会停止，不继续部署未构建成功的镜像。
 
 脚本自动读取现有模型和 Nextcloud 密钥，复用已有检索密钥；尚未配置时生成新检索密钥。

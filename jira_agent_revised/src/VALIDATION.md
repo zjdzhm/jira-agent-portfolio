@@ -53,7 +53,7 @@ AttributeError: 'NoneType' object has no attribute 'judgements'
 
 ## 运行环境限制
 
-当前生成容器没有安装项目完整的 LangChain / LangGraph / sentence-transformers 依赖，也没有用户的模型 API Key 和本地 Embedding 模型，因此没有伪造真实模型端到端结果。
+当前生成容器没有安装项目完整的 LangChain / LangGraph 依赖，也没有用户的模型 API Key，因此没有伪造真实模型端到端结果。Embedding 与语言模型均通过兼容 OpenAI 的远程 API 调用，不再依赖本地模型文件。
 
 用户本机应回归：
 

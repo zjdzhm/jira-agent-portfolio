@@ -45,7 +45,9 @@ def test_dense_index_bounds_model_input_without_mutating_repository(tmp_path: Pa
     original = [document.page_content for document in repository.documents]
     settings = SimpleNamespace(
         vector_index_dir=tmp_path / "index",
-        embedding_model_path=tmp_path / "model",
+        openai_base_url="https://llm-api.example/v1",
+        embedding_model_name="Qwen/Qwen3-Embedding-0.6B",
+        embedding_query_instruction="Retrieve relevant Jira issues.",
         embedding_max_chars=32,
     )
     embeddings = RecordingEmbeddings()

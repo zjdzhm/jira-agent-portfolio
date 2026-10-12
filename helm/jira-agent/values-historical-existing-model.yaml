@@ -13,9 +13,11 @@ historicalSearch:
     graceSeconds: 3600
   modelApiKey: ""  # 复用 agent.llmApiKey
   modelBaseUrl: "https://llm-api.sailyond.com/v1"
-  modelName: "deepseek-v4-flash"
-  judgeModelName: "deepseek-v4-flash"
-  memoryModelName: "deepseek-v4-flash"
+  modelName: "deepseek-v4.1-flash"
+  judgeModelName: "deepseek-v4.1-flash"
+  memoryModelName: "deepseek-v4.1-flash"
+  embeddingModelName: "Qwen/Qwen3-Embedding-0.6B"
+  embeddingBatchSize: 64
   persistence:
     enabled: true
     size: 10Gi
@@ -23,7 +25,7 @@ historicalSearch:
 
 agent:
   llmApiUrl: "https://llm-api.sailyond.com/v1/chat/completions"
-  llmModel: "deepseek-v4-flash"
+  llmModel: "deepseek-v4.1-flash"
   historicalSearchUrl: ""  # 由 Chart 生成集群内 Service 地址
   historicalSearchCsvThreshold: 20
 

@@ -73,19 +73,18 @@ historicalSearch:
   name: historical-search
   replicas: 1
   image:
-    repository: reg.sailyond.com/web/jira-agent/historical-search
+    repository: reg.sailyond.com/base/jira-agent/historical-search
     tag: latest
     pullPolicy: Always
   command: ["python", "-m", "jira_agent_revised.integration_api_main"]
   port: 8765
   modelApiKey: ""  # 留空时复用 agent.llmApiKey
-  modelBaseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1"
-  modelName: "deepseek-v4-flash-0731"
-  judgeModelName: "deepseek-v4-flash-0731"
-  memoryModelName: "deepseek-v4-flash-0731"
-  embeddingDevice: "cpu"
+  modelBaseUrl: "https://llm-api.sailyond.com/v1"
+  modelName: "deepseek-v4.1-flash"
+  judgeModelName: "deepseek-v4.1-flash"
+  memoryModelName: "deepseek-v4.1-flash"
+  embeddingModelName: "Qwen/Qwen3-Embedding-0.6B"
   embeddingBatchSize: 64
-  embeddingShowProgress: true
   knowledgeReset:
     enabled: true
     weekday: 6  # Monday=0, Sunday=6

@@ -7,8 +7,6 @@ unit-test:
     - linux
   stage: test
   image: reg.sailyond.com/base/python:3.11-slim
-  variables:
-    GIT_LFS_SKIP_SMUDGE: "1"
   rules:
     - if: '$CI_COMMIT_TAG'
     - if: '$CI_COMMIT_BRANCH && $CI_PIPELINE_SOURCE == "push"'
@@ -33,7 +31,6 @@ container-image:
     DOCKER_HOST: tcp://docker:2375
     DOCKER_TLS_CERTDIR: ""
     DOCKER_DRIVER: overlay2
-    GIT_LFS_SKIP_SMUDGE: "1"
   rules:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
   script:
@@ -70,7 +67,6 @@ historical-search-image:
     - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE == "push"'
       changes:
         - jira_agent_revised/**/*
-        - .gitattributes
         - .gitlab-ci.yml
     - when: never
   script:
@@ -78,7 +74,6 @@ historical-search-image:
       echo "Waiting for Docker daemon to be ready..."
       timeout 60 sh -c 'until docker info > /dev/null 2>&1; do sleep 1; done'
       echo "Docker daemon is ready."
-    - test "$(wc -c < jira_agent_revised/models/qwen-encoder/model.safetensors)" -gt 100000000
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
     - docker pull "$HISTORICAL_SEARCH_IMAGE:latest" || true
     - docker build --pull --build-arg BUILDKIT_INLINE_CACHE=1 --cache-from "$HISTORICAL_SEARCH_IMAGE:latest" -t "$HISTORICAL_SEARCH_IMAGE:$CI_COMMIT_SHORT_SHA" jira_agent_revised

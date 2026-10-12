@@ -77,14 +77,10 @@ spec:
               value: "/app/runtime"
             - name: JIRA_JSON_PATH
               value: "/app/data/jira_issues_cleaned.json"
-            - name: EMBEDDING_MODEL_PATH
-              value: "/app/models/qwen-encoder"
-            - name: EMBEDDING_DEVICE
-              value: {{ .Values.historicalSearch.embeddingDevice | quote }}
+            - name: EMBEDDING_MODEL_NAME
+              value: {{ .Values.historicalSearch.embeddingModelName | quote }}
             - name: EMBEDDING_BATCH_SIZE
               value: {{ .Values.historicalSearch.embeddingBatchSize | quote }}
-            - name: EMBEDDING_SHOW_PROGRESS
-              value: {{ .Values.historicalSearch.embeddingShowProgress | quote }}
             - name: MODEL_BASE_URL
               value: {{ .Values.historicalSearch.modelBaseUrl | quote }}
             - name: MODEL_NAME

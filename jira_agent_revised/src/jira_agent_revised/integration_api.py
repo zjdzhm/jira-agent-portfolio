@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .knowledge_retention import KnowledgeRetention
@@ -65,7 +65,13 @@ class QueryJobRequest(BaseModel):
 class IntegrationApiSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file='.env', env_file_encoding='utf-8',
                                       extra='ignore')
-    jira_revised_api_key: str = ''
+    jira_revised_api_key: str = Field(
+        default='',
+        validation_alias=AliasChoices(
+            'JIRA_REVISED_API_KEY',
+            'HISTORICAL_SEARCH_API_KEY',
+        ),
+    )
     jira_revised_runtime_dir: Path = Path('./runtime')
     jira_revised_knowledge_reset_enabled: bool = True
     jira_revised_knowledge_reset_weekday: int = Field(default=6, ge=0, le=6)

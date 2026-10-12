@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,21 +19,23 @@ class Settings(BaseSettings):
 
     jira_json_path: Path = Field(alias="JIRA_JSON_PATH")
 
-    model_api_key: str = Field(alias="MODEL_API_KEY")
+    model_api_key: str = Field(
+        validation_alias=AliasChoices("MODEL_API_KEY", "LLM_API_KEY"),
+    )
     model_base_url: str = Field(
-        default="https://dashscope.aliyuncs.com/compatible-mode/v1",
-        alias="MODEL_BASE_URL",
+        default="https://llm-api.sailyond.com/v1",
+        validation_alias=AliasChoices("MODEL_BASE_URL", "LLM_API_URL"),
     )
     model_name: str = Field(
-        default="deepseek-v4-flash-0731",
-        alias="MODEL_NAME",
+        default="deepseek-v4.1-flash",
+        validation_alias=AliasChoices("MODEL_NAME", "LLM_MODEL"),
     )
-    judge_model_name: str = Field(
-        default="deepseek-v4-flash-0731",
+    judge_model_name: str | None = Field(
+        default=None,
         alias="JUDGE_MODEL_NAME",
     )
-    memory_model_name: str = Field(
-        default="deepseek-v4-flash-0731",
+    memory_model_name: str | None = Field(
+        default=None,
         alias="MEMORY_MODEL_NAME",
     )
     structured_output_method: Literal[
@@ -60,10 +62,9 @@ class Settings(BaseSettings):
         alias="RUNTIME_DIR",
     )
 
-    embedding_model_path: Path = Field(alias="EMBEDDING_MODEL_PATH")
-    embedding_device: str = Field(
-        default="cuda:0",
-        alias="EMBEDDING_DEVICE",
+    embedding_model_name: str = Field(
+        default="Qwen/Qwen3-Embedding-0.6B",
+        alias="EMBEDDING_MODEL_NAME",
     )
     embedding_batch_size: int = Field(
         default=64,
@@ -74,10 +75,6 @@ class Settings(BaseSettings):
         default=2400,
         ge=256,
         alias="EMBEDDING_MAX_CHARS",
-    )
-    embedding_show_progress: bool = Field(
-        default=True,
-        alias="EMBEDDING_SHOW_PROGRESS",
     )
     embedding_query_instruction: str = Field(
         default=(
@@ -226,6 +223,14 @@ class Settings(BaseSettings):
         alias="CLEAR_TOOL_RESULTS_KEEP",
     )
 
+    @model_validator(mode="after")
+    def inherit_optional_model_names(self) -> Settings:
+        if not self.judge_model_name:
+            self.judge_model_name = self.model_name
+        if not self.memory_model_name:
+            self.memory_model_name = self.model_name
+        return self
+
     @property
     def knowledge_dir(self) -> Path:
         return self.runtime_dir / "knowledge"
@@ -241,6 +246,20 @@ class Settings(BaseSettings):
     @property
     def checkpoint_db_path(self) -> Path:
         return self.runtime_dir / "agent_checkpoints.sqlite"
+
+    @property
+    def openai_base_url(self) -> str:
+        """Accept either an OpenAI base URL or one of its full endpoint URLs."""
+        value = self.model_base_url.rstrip("/")
+        for suffix in (
+            "/chat/completions",
+            "/embeddings",
+            "/rerank",
+            "/score",
+        ):
+            if value.endswith(suffix):
+                return value[: -len(suffix)]
+        return value
 
     def ensure_runtime_dirs(self) -> None:
         for path in (

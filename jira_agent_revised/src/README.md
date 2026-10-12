@@ -216,7 +216,8 @@ copy .env.example .env
 
 ```env
 MODEL_API_KEY=your_api_key
-EMBEDDING_MODEL_PATH=/absolute/path/to/embedding/model
+MODEL_BASE_URL=https://llm-api.sailyond.com/v1
+EMBEDDING_MODEL_NAME=Qwen/Qwen3-Embedding-0.6B
 JIRA_JSON_PATH=./jira_issues_cleaned.json
 ```
 

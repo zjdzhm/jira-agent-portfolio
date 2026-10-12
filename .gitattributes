@@ -1,1 +1,0 @@
-jira_agent_revised/models/qwen-encoder/*.safetensors filter=lfs diff=lfs merge=lfs -text

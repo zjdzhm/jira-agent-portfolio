@@ -11,7 +11,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $chart = Join-Path $PSScriptRoot 'jira-agent'
 $valuesFile = Join-Path $chart 'values-historical-existing-model.yaml'
 $botRepository = 'reg.sailyond.com/base/jira-agent'
-$searchRepository = 'reg.sailyond.com/web/jira-agent/historical-search'
+$searchRepository = 'reg.sailyond.com/base/jira-agent/historical-search'
 
 function Invoke-Checked([string]$Command, [string[]]$Arguments) {
     & $Command @Arguments
@@ -51,9 +51,6 @@ try {
         if ($LASTEXITCODE -ne 0 -or $engineOs -ne 'linux') {
             throw 'Docker Linux engine is not ready. Start Docker Desktop, wait for the engine, then rerun this command.'
         }
-        Invoke-Checked 'git' @('lfs', 'pull', 'origin', '--include=jira_agent_revised/models/qwen-encoder/**')
-        $weights = Get-Item 'jira_agent_revised/models/qwen-encoder/model.safetensors'
-        if ($weights.Length -lt 100000000) { throw 'Full embedding weights were not downloaded.' }
         Invoke-Checked 'docker' @('login', 'reg.sailyond.com')
         Invoke-Checked 'docker' @('build', '-t', "${botRepository}:$ImageTag", '.')
         Invoke-Checked 'docker' @('push', "${botRepository}:$ImageTag")
